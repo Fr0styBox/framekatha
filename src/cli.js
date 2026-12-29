@@ -1,0 +1,172 @@
+/**
+ * seekreel CLI.
+ *
+ *   seekreel scene.html -o reel.mp4 --duration 40 --captions segments.json \
+ *     --audio voice.wav --music bed.wav --music-volume 0.35
+ *   seekreel captions segments.json -o captions.ass [--format srt]
+ *
+ * `parseArgs` is pure and unit-tested; `main` does the I/O.
+ */
+import { readFile, writeFile } from 'node:fs/promises';
+import { renderReel } from './render.js';
+import { segmentsToAss, segmentsToSrt } from './captions.js';
+
+export const HELP = `seekreel — deterministic Three.js/WebGL/canvas scenes -> vertical MP4
+
+Usage:
+  seekreel <scene.html|url> -o <out.mp4> --duration <seconds> [options]
+  seekreel captions <segments.json> -o <out.ass|out.srt> [options]
+
+Your scene must expose:
+  window.__ready = true        once assets are loaded
+  window.__seek = (t) => {...} draw the scene at exactly t seconds (synchronously)
+
+Render options:
+  -o, --out <file>        output MP4 (required)
+      --duration <sec>    clip length in seconds (required)
+      --width <px>        output width   (default 1080)
+      --height <px>       output height  (default 1920)
+      --fps <n>           frames per second (default 30)
+      --scale <n>         supersampling factor, e.g. 1.5 (default 1)
+      --captions <file>   caption segments JSON to burn in (word-highlighted)
+      --audio <file>      voice/main audio track
+      --audio-volume <n>  voice volume multiplier (default 1)
+      --music <file>      background music track
+      --music-volume <n>  music volume multiplier (default 0.35)
+      --no-loudnorm       skip -14 LUFS loudness normalisation
+      --crf <n>           x264 quality, lower is better (default 17)
+      --preset <name>     x264 preset (default medium)
+      --seek <name>       seek function global (default: __seek or __render)
+      --no-ready-wait     don't wait for window.__ready
+      --frames-dir <dir>  write frames here and keep them
+  -h, --help              show this help
+  -v, --version           show version
+
+Caption options:
+  -o, --out <file>        output .ass or .srt (required)
+      --format <ass|srt>  default: from output extension, else ass
+      --width/--height    PlayRes for ASS (default 1080x1920)
+      --no-highlight      plain phrases, no active-word highlight
+`;
+
+const VALUE_FLAGS = {
+  '-o': 'out', '--out': 'out',
+  '--duration': 'duration', '--width': 'width', '--height': 'height',
+  '--fps': 'fps', '--scale': 'scale', '--captions': 'captions',
+  '--audio': 'audio', '--audio-volume': 'audioVolume',
+  '--music': 'music', '--music-volume': 'musicVolume',
+  '--crf': 'crf', '--preset': 'preset', '--seek': 'seek',
+  '--frames-dir': 'framesDir', '--format': 'format',
+};
+const BOOL_FLAGS = {
+  '--no-loudnorm': 'noLoudnorm', '--no-ready-wait': 'noReadyWait',
+  '--no-highlight': 'noHighlight', '-h': 'help', '--help': 'help',
+  '-v': 'version', '--version': 'version',
+};
+const NUMERIC = new Set(['duration', 'width', 'height', 'fps', 'scale', 'audioVolume', 'musicVolume', 'crf']);
+
+export function parseArgs(argv) {
+  const opts = { positional: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg in BOOL_FLAGS) {
+      opts[BOOL_FLAGS[arg]] = true;
+    } else if (arg in VALUE_FLAGS) {
+      const key = VALUE_FLAGS[arg];
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith('--')) {
+        throw new Error(`flag ${arg} needs a value`);
+      }
+      i += 1;
+      if (NUMERIC.has(key)) {
+        const num = Number(value);
+        if (!Number.isFinite(num)) throw new Error(`flag ${arg} needs a number, got "${value}"`);
+        opts[key] = num;
+      } else {
+        opts[key] = value;
+      }
+    } else if (arg.startsWith('-')) {
+      throw new Error(`unknown flag: ${arg} (see --help)`);
+    } else {
+      opts.positional.push(arg);
+    }
+  }
+  return opts;
+}
+
+async function readSegments(file) {
+  const parsed = JSON.parse(await readFile(file, 'utf8'));
+  const segments = Array.isArray(parsed) ? parsed : parsed.segments;
+  if (!Array.isArray(segments)) {
+    throw new Error(`${file}: expected a JSON array of segments (or {"segments": [...]})`);
+  }
+  return segments;
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const opts = parseArgs(argv);
+  if (opts.help || argv.length === 0) {
+    console.log(HELP);
+    return;
+  }
+  if (opts.version) {
+    const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    console.log(pkg.version);
+    return;
+  }
+
+  if (opts.positional[0] === 'captions') {
+    const [, input] = opts.positional;
+    if (!input || !opts.out) throw new Error('usage: seekreel captions <segments.json> -o <out.ass|out.srt>');
+    const format = opts.format ?? (opts.out.endsWith('.srt') ? 'srt' : 'ass');
+    if (!['ass', 'srt'].includes(format)) throw new Error(`--format must be ass or srt, got "${format}"`);
+    const segments = await readSegments(input);
+    const text = format === 'srt'
+      ? segmentsToSrt(segments)
+      : segmentsToAss(segments, {
+        width: opts.width ?? 1080, height: opts.height ?? 1920,
+        highlight: !opts.noHighlight,
+      });
+    await writeFile(opts.out, text);
+    console.log(`wrote ${opts.out} (${segments.length} segments, ${format})`);
+    return;
+  }
+
+  const [input] = opts.positional;
+  if (!input) throw new Error('missing scene file/URL (see --help)');
+  if (!opts.out) throw new Error('missing -o/--out <file.mp4>');
+  if (!(opts.duration > 0)) throw new Error('missing --duration <seconds>');
+
+  const audio = [];
+  if (opts.audio) audio.push({ path: opts.audio, volume: opts.audioVolume ?? 1 });
+  if (opts.music) audio.push({ path: opts.music, volume: opts.musicVolume ?? 0.35 });
+
+  const started = Date.now();
+  let lastPct = -1;
+  const result = await renderReel({
+    input,
+    output: opts.out,
+    duration: opts.duration,
+    width: opts.width ?? 1080,
+    height: opts.height ?? 1920,
+    fps: opts.fps ?? 30,
+    scale: opts.scale ?? 1,
+    seekFunction: opts.seek,
+    readyTimeoutMs: opts.noReadyWait ? 0 : 60000,
+    captions: opts.captions ? await readSegments(opts.captions) : undefined,
+    audio,
+    loudnorm: !opts.noLoudnorm,
+    crf: opts.crf ?? 17,
+    preset: opts.preset ?? 'medium',
+    framesDir: opts.framesDir,
+    keepFrames: Boolean(opts.framesDir),
+    onProgress: ({ frame, total }) => {
+      const pct = Math.floor((frame / total) * 100);
+      if (pct !== lastPct && pct % 10 === 0) {
+        lastPct = pct;
+        console.log(`  frame ${frame}/${total} (${pct}%)`);
+      }
+    },
+  });
+  console.log(`done: ${result.output} (${result.frames} frames, ${((Date.now() - started) / 1000).toFixed(1)}s)`);
+}

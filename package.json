@@ -1,0 +1,57 @@
+{
+  "author": "Nikhil Pilania",
+  "bin": {
+    "seekreel": "./bin/seekreel.js"
+  },
+  "dependencies": {
+    "puppeteer": "^24.0.0"
+  },
+  "description": "Deterministic, frame-by-frame rendering of Three.js / WebGL / canvas scenes to vertical MP4 reels — seek(t) instead of realtime capture, so no jitter, no dropped frames.",
+  "devDependencies": {
+    "three": "^0.188.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./captions": "./src/captions.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "examples/demo.html",
+    "examples/captions.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "threejs",
+    "webgl",
+    "video",
+    "rendering",
+    "puppeteer",
+    "ffmpeg",
+    "reels",
+    "shorts",
+    "captions",
+    "deterministic"
+  ],
+  "license": "MIT",
+  "main": "./src/index.js",
+  "name": "seekreel",
+  "scripts": {
+    "demo": "node ./bin/seekreel.js examples/demo.html -o examples/demo.mp4 --width 540 --height 960 --fps 30 --duration 6 --captions examples/captions.json",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nikhilpilania/seekreel.git"
+  },
+  "homepage": "https://github.com/nikhilpilania/seekreel#readme",
+  "bugs": {
+    "url": "https://github.com/nikhilpilania/seekreel/issues"
+  }
+}

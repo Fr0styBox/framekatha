@@ -1,0 +1,7 @@
+node_modules/
+frames/
+*.log
+.DS_Store
+# Local drafts, not part of the published repo:
+LAUNCH.md
+APPLICATION.md
