@@ -1,4 +1,10 @@
-export { renderReel } from './render.js';
-export { segmentsToAss, segmentsToSrt, segmentWords, chunkPhrases, formatAssTime, formatSrtTime } from './captions.js';
+export { renderReel, partitionRanges } from './render.js';
+export {
+  segmentsToAss, segmentsToSrt, segmentWords, chunkPhrases,
+  formatAssTime, formatSrtTime, displayWidth, graphemes, hasDevanagari,
+} from './captions.js';
 export { frameCount, frameTime, frameTimes } from './time.js';
 export { buildEncodeArgs, runFfmpeg } from './ffmpeg.js';
+export { qcVideo, evaluateQc, measureLoudness, DEFAULT_SPEC } from './qc.js';
+export { muxAudio, buildMuxArgs } from './mux.js';
+export { listTemplates, getTemplate, TEMPLATES } from './templates.js';

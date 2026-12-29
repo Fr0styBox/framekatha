@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>seekreel template — product / stats reel</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#07131f}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Stats template: count-up hero number + animated bars.
+// Numbers below are SAMPLE data — replace with your own results.
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, U = 1;
+function resize() {
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+  U = W / 1080;
+}
+addEventListener('resize', resize);
+resize();
+
+const TITLE = '90 DAYS OF POSTING';
+const HERO = { value: 55, suffix: 'K', label: 'monthly views (sample data)' };
+const BARS = [
+  ['Month 1', 8, '#4fd8ff'],
+  ['Month 2', 27, '#2ee6a8'],
+  ['Month 3', 55, '#ffd23f'],
+];
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const ease = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+const fmt = (n) => Math.round(n).toLocaleString('en-IN');
+
+window.__seek = (t) => {
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#0a1e33');
+  g.addColorStop(1, '#07131f');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 ${86 * U}px system-ui, sans-serif`;
+  const titleIn = ease(t / 0.6);
+  ctx.globalAlpha = titleIn;
+  ctx.fillText(TITLE, W / 2, (250 - (1 - titleIn) * 60) * U);
+  ctx.globalAlpha = 1;
+
+  // Hero counter.
+  const heroP = ease((t - 0.5) / 2.4);
+  ctx.fillStyle = '#ffd23f';
+  ctx.font = `900 ${300 * U}px system-ui, sans-serif`;
+  ctx.fillText(`${fmt(HERO.value * heroP)}${HERO.suffix}`, W / 2, 660 * U);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.font = `600 ${48 * U}px system-ui, sans-serif`;
+  ctx.fillText(HERO.label, W / 2, 740 * U);
+
+  // Bars.
+  const max = Math.max(...BARS.map((b) => b[1]));
+  const baseY = 1560 * U;
+  const maxBarH = 560 * U;
+  BARS.forEach(([label, value, colour], i) => {
+    const p = ease((t - 1.6 - i * 0.55) / 1.1);
+    const bw = 210 * U;
+    const x = (180 + i * 300) * U;
+    const bh = maxBarH * (value / max) * p;
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(x, baseY - maxBarH, bw, maxBarH);
+    ctx.fillStyle = colour;
+    ctx.fillRect(x, baseY - bh, bw, bh);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${62 * U}px system-ui, sans-serif`;
+    ctx.fillText(`${fmt(value * p)}K`, x + bw / 2, baseY - bh - 34 * U);
+    ctx.font = `600 ${44 * U}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillText(label, x + bw / 2, baseY + 72 * U);
+  });
+
+  const foot = ease((t - 5.6) / 0.6);
+  ctx.globalAlpha = foot;
+  ctx.fillStyle = '#2ee6a8';
+  ctx.font = `800 ${56 * U}px system-ui, sans-serif`;
+  ctx.fillText('Consistency compounds. Post the next one.', W / 2, 1780 * U);
+  ctx.globalAlpha = 1;
+};
+window.__seek(0);
+window.__ready = true;
+</script>
+</body>
+</html>

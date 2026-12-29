@@ -16,6 +16,9 @@ export const HELP = `seekreel — deterministic Three.js/WebGL/canvas scenes -> 
 Usage:
   seekreel <scene.html|url> -o <out.mp4> --duration <seconds> [options]
   seekreel captions <segments.json> -o <out.ass|out.srt> [options]
+  seekreel qc <video.mp4> [--duration <sec>]   check a render against reel specs
+  seekreel templates                           list bundled starter templates
+  seekreel mcp                                 run the MCP server (stdio) for AI agents
 
 Your scene must expose:
   window.__ready = true        once assets are loaded
@@ -39,6 +42,7 @@ Render options:
       --seek <name>       seek function global (default: __seek or __render)
       --no-ready-wait     don't wait for window.__ready
       --frames-dir <dir>  write frames here and keep them
+      --workers <n>       parallel pages rendering frame ranges (default 1)
   -h, --help              show this help
   -v, --version           show version
 
@@ -47,6 +51,7 @@ Caption options:
       --format <ass|srt>  default: from output extension, else ass
       --width/--height    PlayRes for ASS (default 1080x1920)
       --no-highlight      plain phrases, no active-word highlight
+      --font <name>       caption font (default: auto; Devanagari-aware)
 `;
 
 const VALUE_FLAGS = {
@@ -56,14 +61,14 @@ const VALUE_FLAGS = {
   '--audio': 'audio', '--audio-volume': 'audioVolume',
   '--music': 'music', '--music-volume': 'musicVolume',
   '--crf': 'crf', '--preset': 'preset', '--seek': 'seek',
-  '--frames-dir': 'framesDir', '--format': 'format',
+  '--frames-dir': 'framesDir', '--format': 'format', '--workers': 'workers', '--font': 'font',
 };
 const BOOL_FLAGS = {
   '--no-loudnorm': 'noLoudnorm', '--no-ready-wait': 'noReadyWait',
   '--no-highlight': 'noHighlight', '-h': 'help', '--help': 'help',
   '-v': 'version', '--version': 'version',
 };
-const NUMERIC = new Set(['duration', 'width', 'height', 'fps', 'scale', 'audioVolume', 'musicVolume', 'crf']);
+const NUMERIC = new Set(['duration', 'width', 'height', 'fps', 'scale', 'audioVolume', 'musicVolume', 'crf', 'workers']);
 
 export function parseArgs(argv) {
   const opts = { positional: [] };
@@ -115,6 +120,36 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
+  if (opts.positional[0] === 'mcp') {
+    const { startMcpServer } = await import('./mcp.js');
+    await startMcpServer();
+    return;
+  }
+
+  if (opts.positional[0] === 'templates') {
+    const { listTemplates } = await import('./templates.js');
+    for (const t of listTemplates()) {
+      console.log(`${t.id}\t${t.name} (${t.duration}s) — ${t.scenePath}`);
+    }
+    return;
+  }
+
+  if (opts.positional[0] === 'qc') {
+    const [, input] = opts.positional;
+    if (!input) throw new Error('usage: seekreel qc <video.mp4> [--duration <sec>]');
+    const { qcVideo } = await import('./qc.js');
+    const report = await qcVideo(input, {
+      ...(opts.duration ? { duration: opts.duration } : {}),
+      ...(opts.fps ? { fps: opts.fps } : {}),
+    });
+    for (const check of report.checks) {
+      console.log(`${check.pass ? 'PASS' : 'FAIL'}  ${check.name}: ${check.detail}`);
+    }
+    console.log(report.pass ? 'QC: PASS' : 'QC: FAIL');
+    if (!report.pass) process.exitCode = 1;
+    return;
+  }
+
   if (opts.positional[0] === 'captions') {
     const [, input] = opts.positional;
     if (!input || !opts.out) throw new Error('usage: seekreel captions <segments.json> -o <out.ass|out.srt>');
@@ -126,6 +161,7 @@ export async function main(argv = process.argv.slice(2)) {
       : segmentsToAss(segments, {
         width: opts.width ?? 1080, height: opts.height ?? 1920,
         highlight: !opts.noHighlight,
+        ...(opts.font ? { fontName: opts.font } : {}),
       });
     await writeFile(opts.out, text);
     console.log(`wrote ${opts.out} (${segments.length} segments, ${format})`);
@@ -154,12 +190,14 @@ export async function main(argv = process.argv.slice(2)) {
     seekFunction: opts.seek,
     readyTimeoutMs: opts.noReadyWait ? 0 : 60000,
     captions: opts.captions ? await readSegments(opts.captions) : undefined,
+    captionOptions: opts.font ? { fontName: opts.font } : undefined,
     audio,
     loudnorm: !opts.noLoudnorm,
     crf: opts.crf ?? 17,
     preset: opts.preset ?? 'medium',
     framesDir: opts.framesDir,
     keepFrames: Boolean(opts.framesDir),
+    workers: opts.workers ?? 1,
     onProgress: ({ frame, total }) => {
       const pct = Math.floor((frame / total) * 100);
       if (pct !== lastPct && pct % 10 === 0) {

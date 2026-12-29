@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.2.0 — agent-native reel studio
+
+- **MCP server** (`seekreel-mcp`, also `seekreel mcp`): `render_scene`,
+  `make_captions`, `mux_audio`, `qc_video`, `list_templates` over stdio,
+  built on the official `@modelcontextprotocol/sdk`. Covered by an
+  automated JSON-RPC handshake + tools test.
+- **Agent skill** (`skills/seekreel/`): end-to-end reel workflow for AI
+  agents, with scene-contract and caption-format references.
+- **Templates**: explainer (Hinglish captions), kinetic typography, and
+  stats — original, procedural, zero external assets, each with
+  `captions.json`. `seekreel templates` lists them; MCP `render_scene`
+  accepts a template id.
+- **Hinglish captions**: grapheme-aware word timing and phrase width for
+  Devanagari + Latin mixed text; Devanagari font auto-selected
+  (`--font` to override).
+- **QC**: `seekreel qc` / `qcVideo()` checks vertical aspect, resolution,
+  fps, duration, codec, pixel format, audio and LUFS loudness.
+- **Audio mux**: `muxAudio()` swaps voice/music without re-encoding picture.
+- **Parallel rendering**: `--workers N` / `workers` renders frame ranges
+  on parallel pages with identical output frames; `frameRange` shards
+  renders across machines; `partitionRanges()` exported.
+- **Robustness**: screenshot retry with re-seek (safe because scenes are
+  pure functions of t) and a generous Puppeteer protocol timeout for
+  busy/shared CPUs.
+
+## 0.1.0
+
+- Deterministic frame-by-frame rendering of Three.js/WebGL/canvas scenes
+  to vertical MP4 via the `window.__seek(t)` contract.
+- Word-highlighted ASS/SRT captions from segment timings.
+- Voice + music muxing with −14 LUFS loudnorm, supersampling.

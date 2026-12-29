@@ -1,68 +1,106 @@
 # seekreel
 
-**Deterministic, frame-by-frame rendering of Three.js / WebGL / canvas scenes to vertical MP4 — seek to each frame instead of recording in realtime.**
+**The agent-native reel studio: an MCP server + agent skill + deterministic render engine that turns web scenes into vertical MP4 — seek to each frame instead of recording in realtime.**
 
 ![Demo poster frame](docs/poster.png)
 
-`examples/demo.mp4` in this repo was rendered with seekreel itself (540×960 proof render; the default output is 1080×1920).
+`examples/demo.mp4` and the template previews in this repo were rendered with seekreel itself.
+
+AI agents can now write scripts, scenes and captions — but the last mile, turning a web scene into a postable vertical video, is where pipelines break: realtime capture jitters, captions drift off the voiceover, loudness is wrong, and nobody checks the output. seekreel is that last mile, built for agents first and humans equally:
+
+- **MCP server** (`seekreel-mcp`) — `render_scene`, `make_captions`, `mux_audio`, `qc_video`, `list_templates`. Claude Code / Claude Desktop / any MCP client can go script → scene → render → QC without touching ffmpeg.
+- **Agent skill** (`skills/seekreel/SKILL.md`) — teaches an agent the full workflow: script beats, segment timings, the `__seek(t)` scene contract, Hinglish caption rules, draft/final renders, and mandatory QC.
+- **Deterministic engine** — frame `N` is always `__seek(N/fps)` screenshotted in headless Chromium (software WebGL, no GPU needed) and encoded by ffmpeg. Same input → same frames, every run, on any machine.
+- **Templates** — explainer, kinetic typography, and stats reels: original, procedural, zero external assets. Copy, edit words/numbers, render.
+- **Hinglish captions** — Devanagari + Latin mixed script with grapheme-aware timing/width and automatic Devanagari font selection. Built for how Indian short-form actually talks.
+- **Parallel rendering** — `--workers N` renders frame ranges on parallel pages; the frames are identical (hash-verified). Use N ≤ your spare cores: on a single-core or heavily shared machine, parallel pages contend and can be slower than `--workers 1`. Shard across machines with `frameRange`.
 
 ## The problem
 
-The usual way to turn a WebGL scene into a video is realtime capture: `MediaRecorder`, OBS, a screen recording. That ties your video to your machine's frame rate. On a busy CPU you get jitter, dropped frames, uneven motion, and audio that drifts out of sync with the picture — and every take is different, so you can't diff, cache, or reproduce a render.
+The usual way to turn a WebGL/canvas scene into video is realtime capture: `MediaRecorder`, OBS, a screen recording. That ties your video to your machine's frame rate. On a busy CPU you get jitter, dropped frames, uneven motion, and audio that drifts out of sync — worst exactly where scenes get heavy — and every take is different, so you can't diff, cache, or reproduce a render.
 
-This bites hardest for short-form vertical video (Reels / Shorts / TikTok), where the whole format is precise cuts, word-timed captions, and voiceover sync.
+This bites hardest for short-form vertical video (Reels / Shorts / TikTok), where the whole format is precise cuts, word-timed captions, and voiceover sync. And it bites agents hardest of all: an agent can't "watch the capture and redo it if it stuttered" — it needs a render that is correct by construction, plus a QC tool to verify the result.
 
-## The fix: seek, don't record
+## Architecture
 
-Make your scene a pure function of time:
-
-```js
-window.__ready = true;            // set once assets are loaded
-window.__seek = (t) => { /* draw the scene at exactly t seconds, synchronously */ };
+```mermaid
+flowchart LR
+  A[Agent / human] -->|MCP tools or CLI| B[seekreel]
+  B --> C[list_templates]
+  B --> D[make_captions segments to ASS/SRT]
+  B --> E[render_scene]
+  E --> F[Headless Chromium: seek N/fps per frame]
+  F --> G[ffmpeg encode: captions + voice/music + loudnorm]
+  G --> H[qc_video: specs + LUFS pass/fail]
+  B --> I[mux_audio: audio swap, no re-render]
 ```
 
-seekreel then drives headless Chromium (Puppeteer) frame by frame: for frame `N` it calls `__seek(N / fps)` and screenshots the result, then encodes with ffmpeg. A slow frame only makes the render take longer — it can never make the video jitter or drop. Same input, same frames, every run, on any machine (software WebGL via SwiftShader, so no GPU required).
-
-On top of the frame loop, seekreel handles the parts of a reel pipeline that are tedious to re-wire every time:
-
-- **Word-timed captions** burned in from segment timings (ASS with active-word highlighting, the style short-form platforms expect), or exported as `.ass` / `.srt`.
-- **Voice + music muxing** with per-track volume and EBU R128 loudness normalisation (−14 LUFS, what the platforms target).
-- **Supersampling**: render at 720×1280 CSS with `--scale 1.5` for clean 1080×1920 output with cheap antialiasing.
-- Platform-ready output: H.264/AAC MP4, `yuv420p`, faststart.
+```
+script ──► segment timings ──► scene (__seek contract) ──► render ──► QC ──► post
+              │                                               ▲
+              └──────────── captions (ASS, highlighted) ──────┘
+```
 
 ## Install
 
-Requirements: Node ≥ 18 and `ffmpeg` on your PATH.
+Requirements: Node ≥ 18 and `ffmpeg` on your PATH. For Devanagari captions, a Devanagari font (e.g. Noto Sans Devanagari; Debian/Ubuntu: `sudo apt install fonts-noto-core`).
 
 ```bash
-npm install seekreel        # library + CLI
-# or run without installing:
+npm install seekreel        # library + CLI + MCP server
 npx seekreel --help
 ```
 
-## Quickstart
+### Use from Claude Code / Claude Desktop (MCP)
 
-Clone this repo and render the bundled procedural demo scene (no external assets):
+```json
+{
+  "mcpServers": {
+    "seekreel": {
+      "command": "npx",
+      "args": ["-y", "seekreel-mcp"]
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add seekreel -- npx -y seekreel-mcp`. Then ask your agent to *"make a 30s explainer reel about why popcorn pops, Hinglish captions, and QC it before showing me"* — it has the tools (`render_scene`, `make_captions`, `mux_audio`, `qc_video`, `list_templates`) and, with `skills/seekreel/` installed, the workflow.
+
+## Quickstart (humans)
+
+Render a bundled template:
 
 ```bash
 git clone https://github.com/nikhilpilania/seekreel.git
-cd seekreel
-npm install
-npm run demo   # -> examples/demo.mp4 (540x960, 6s, captions burned in)
+cd seekreel && npm install
+npx seekreel templates
+npx seekreel examples/templates/kinetic/scene.html -o reel.mp4 --duration 6 \
+  --width 1080 --height 1920 --fps 30 --workers 4 \
+  --captions examples/templates/kinetic/captions.json
+npx seekreel qc reel.mp4 --duration 6
 ```
 
-Render your own scene at full vertical size:
+Render your own scene with voice + music:
 
 ```bash
 npx seekreel scene.html -o reel.mp4 --duration 40 \
-  --width 1080 --height 1920 --fps 30 \
+  --width 1080 --height 1920 --fps 30 --scale 1.5 --workers 4 \
   --captions segments.json \
   --audio voice.wav --music bed.wav --music-volume 0.35
 ```
 
+## Templates
+
+| Template | What it is | Preview |
+|---|---|---|
+| `explainer` | Hook + animated pressure-gauge diagram + fact counter; Hinglish captions | ![explainer](docs/template-explainer.png) |
+| `kinetic` | Word-by-word punchy type on colour blocks, timed to captions | ![kinetic](docs/template-kinetic.png) |
+| `stats` | Count-up hero number + animated bars (sample data — replace it) | ![stats](docs/template-stats.png) |
+
+Each template is a self-contained HTML scene + `captions.json` under `examples/templates/`. No models, no textures, no external assets.
+
 ## Writing a scene
 
-Any page works — Three.js, plain canvas 2D, SVG, DOM animation — as long as it honours the contract:
+Any page works — Three.js, plain canvas 2D, SVG, DOM — as long as it honours the contract:
 
 1. `window.__ready = true` once everything is loaded (`window.__render` is accepted as an alias for `__seek`).
 2. `window.__seek(t)` draws the frame for time `t` **synchronously** — no `requestAnimationFrame`, no `Date.now()`, no unseeded `Math.random()`. If it's a pure function of `t`, the render is deterministic.
@@ -81,87 +119,94 @@ window.__ready = true;
 </script>
 ```
 
-See [`examples/demo.html`](examples/demo.html) for a complete scene.
+See [`examples/demo.html`](examples/demo.html), the templates, and [`skills/seekreel/references/scene-contract.md`](skills/seekreel/references/scene-contract.md) for patterns (phases, counters, seeded particles, safe zones).
 
-## Captions
+## Captions (incl. Hinglish)
 
-Caption segments are plain JSON — the shape you get out of a TTS or Whisper timing pass:
+Caption segments are plain JSON — the shape a TTS or Whisper timing pass emits:
 
 ```json
 [
-  { "start": 0.15, "end": 3.69, "text": "This scene was never recorded live" },
-  { "start": 3.92, "end": 7.58, "words": [
-      { "word": "Every", "start": 3.92, "end": 4.40 },
-      { "word": "frame", "start": 4.40, "end": 4.95 }
-  ] }
+  { "start": 0.1, "end": 2.0, "text": "Popcorn एक pressure bomb है" },
+  { "start": 2.1, "end": 4.2, "text": "दाने के अंदर steam बनती है" }
 ]
 ```
 
-With `--captions segments.json`, words are grouped into short phrases (max 3 by default, no one-word orphan tails) and the active word is highlighted. If a segment has no per-word timings, they're distributed across the segment weighted by word length.
-
-You can also generate subtitle files without rendering:
+Words chunk into short phrases (≤3, no one-word orphan tails, width-aware so long Devanagari words don't overflow) and the active word is highlighted. Per-word timings are used when provided; otherwise they're distributed weighted by grapheme-aware display width, so conjuncts like क्ष time correctly. If any segment contains Devanagari, a Devanagari-capable font is selected automatically (override with `--font`).
 
 ```bash
 npx seekreel captions segments.json -o captions.ass
 npx seekreel captions segments.json -o captions.srt
 ```
 
+## QC
+
+```bash
+npx seekreel qc reel.mp4 --duration 40
+# PASS  vertical-aspect: 1080x1920
+# PASS  fps: 30.00 fps (target 30±1)
+# PASS  loudness: -14.0 LUFS (target -14±2.5)
+# QC: PASS
+```
+
+Checks resolution, vertical aspect, fps, duration, codec, pixel format, audio presence and integrated loudness — the delivery specs short-form platforms expect. Agents get the same report structured via `qc_video`.
+
 ## Library API
 
 ```js
-import { renderReel, segmentsToAss, segmentsToSrt } from 'seekreel';
+import { renderReel, qcVideo, muxAudio, listTemplates, segmentsToAss } from 'seekreel';
 
 await renderReel({
-  input: 'scene.html',          // file path or URL
-  output: 'reel.mp4',
-  duration: 40,                 // seconds
-  width: 1080, height: 1920, fps: 30,
-  scale: 1.5,                   // optional supersampling
-  captions: segments,           // optional, burned in
-  audio: [                      // optional, voice first
-    { path: 'voice.wav', volume: 1.2 },
-    { path: 'bed.wav', volume: 0.35 },
-  ],
+  input: 'scene.html', output: 'reel.mp4', duration: 40,
+  width: 1080, height: 1920, fps: 30, scale: 1.5, workers: 4,
+  captions: segments,
+  audio: [{ path: 'voice.wav', volume: 1.2 }, { path: 'bed.wav', volume: 0.35 }],
   onProgress: ({ frame, total }) => console.log(frame, '/', total),
 });
+const report = await qcVideo('reel.mp4', { duration: 40, requireAudio: true });
 ```
 
-`segmentsToAss(segments, options)` and `segmentsToSrt(segments, options)` are also exported on their own (`seekreel/captions`) if you only need the subtitle generation — they have no dependencies.
+`frameRange: [start, end]` renders a shard of frames (absolute-indexed filenames) for cross-machine rendering; `partitionRanges(total, workers)` is exported too. The caption module is dependency-free on its own: `seekreel/captions`.
 
 ## CLI reference
 
 ```
 seekreel <scene.html|url> -o <out.mp4> --duration <seconds> [options]
 seekreel captions <segments.json> -o <out.ass|out.srt> [options]
+seekreel qc <video.mp4> [--duration <sec>]
+seekreel templates
+seekreel mcp            # MCP server on stdio (same as seekreel-mcp)
 ```
 
-Run `seekreel --help` for all flags (`--width/--height/--fps/--scale`, `--captions`, `--audio/--music` + volumes, `--no-loudnorm`, `--crf/--preset`, `--frames-dir`, …).
+Run `seekreel --help` for all flags (`--width/--height/--fps/--scale/--workers`, `--captions/--font`, `--audio/--music` + volumes, `--no-loudnorm`, `--crf/--preset`, `--frames-dir`, …).
 
 ## How it compares
 
-- **Realtime capture (MediaRecorder / OBS):** fast, but frame timing depends on machine load; jitter and A/V drift are baked in.
-- **Remotion:** excellent for React-based video, but it's a React framework with its own licensing for larger teams; seekreel is a small tool for scenes you already have as a web page (Three.js, canvas, anything).
-- **ffmpeg alone:** great at encoding, but it can't run your scene. seekreel is the deterministic frame source in front of it.
+- **Realtime capture (MediaRecorder / OBS):** fast, but frame timing depends on machine load; jitter and A/V drift are baked in, and an agent can't verify or reproduce a take.
+- **Remotion:** excellent for React-based video, with its own framework and licensing for larger teams. seekreel is a small tool for scenes you already have as a web page (Three.js, canvas, anything), plus the MCP/agent layer.
+- **ffmpeg alone:** great at encoding, but it can't run your scene. seekreel is the deterministic frame source — and the caption/QC layer — in front of it.
+- **Hosted video APIs:** per-render pricing and your scenes leave your machine. seekreel is local, MIT, and runs on a laptop with no GPU.
 
 ## Roadmap
 
 - [ ] Motion blur via sub-frame averaging (capture N sub-frames per output frame)
-- [ ] Parallel frame rendering across browser pages
 - [ ] Transparent-background output (WebM/ProRes with alpha)
 - [ ] Caption style presets + per-word karaoke `\k` timing mode
 - [ ] Watch mode: re-render only changed frame ranges
-- [ ] Examples: canvas 2D, GSAP timeline, data-viz scene
+- [ ] More templates: GSAP timeline, data-viz, before/after split
+- [ ] MCP resources/prompts: scene-contract reference served to agents directly
 
 ## Contributing
 
 Issues and PRs are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Good first issues:
 
-- Add a canvas-2D example scene under `examples/`
+- Add a GSAP-timeline example scene under `examples/`
 - Caption preset: bottom-third-safe margins for TikTok vs Reels UI
 - `--format webm` output option
 - Windows path handling tests for the ffmpeg filter escaping
 - A `--dry-run` flag that prints the ffmpeg command without rendering
+- Template: before/after split-screen reel
 
 ## License
 
-MIT © Nikhil Pilania. Built from a production short-form video pipeline; extracted and generalised so anyone making WebGL reels can skip the jitter.
+MIT © Nikhil Pilania. Built from a production short-form video pipeline — the one behind my own explainer reels, where realtime capture shake made early renders unusable — extracted and generalised so anyone (or any agent) making web-scene reels can skip the jitter.

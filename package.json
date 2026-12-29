@@ -1,12 +1,15 @@
 {
   "author": "Nikhil Pilania",
   "bin": {
-    "seekreel": "./bin/seekreel.js"
+    "seekreel": "./bin/seekreel.js",
+    "seekreel-mcp": "./bin/seekreel-mcp.js"
   },
   "dependencies": {
-    "puppeteer": "^24.0.0"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "puppeteer": "^24.0.0",
+    "zod": "^4.6.7"
   },
-  "description": "Deterministic, frame-by-frame rendering of Three.js / WebGL / canvas scenes to vertical MP4 reels — seek(t) instead of realtime capture, so no jitter, no dropped frames.",
+  "description": "Agent-native reel studio: MCP server + skill + deterministic frame-by-frame rendering of Three.js/WebGL/canvas scenes to vertical MP4, with Hinglish captions and QC.",
   "devDependencies": {
     "three": "^0.188.0"
   },
@@ -15,37 +18,54 @@
   },
   "exports": {
     ".": "./src/index.js",
-    "./captions": "./src/captions.js"
+    "./captions": "./src/captions.js",
+    "./mcp": "./src/mcp.js",
+    "./qc": "./src/qc.js",
+    "./templates": "./src/templates.js"
   },
   "files": [
     "src",
     "bin",
+    "skills",
     "examples/demo.html",
     "examples/captions.json",
+    "examples/templates/*/scene.html",
+    "examples/templates/*/captions.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "keywords": [
-    "threejs",
-    "webgl",
-    "video",
-    "rendering",
-    "puppeteer",
-    "ffmpeg",
-    "reels",
-    "shorts",
+    "ai-agent",
     "captions",
-    "deterministic"
+    "claude",
+    "deterministic",
+    "devanagari",
+    "ffmpeg",
+    "hinglish",
+    "kinetic-typography",
+    "mcp",
+    "model-context-protocol",
+    "puppeteer",
+    "reels",
+    "rendering",
+    "shorts",
+    "threejs",
+    "tiktok",
+    "video",
+    "webgl"
   ],
   "license": "MIT",
   "main": "./src/index.js",
   "name": "seekreel",
   "scripts": {
     "demo": "node ./bin/seekreel.js examples/demo.html -o examples/demo.mp4 --width 540 --height 960 --fps 30 --duration 6 --captions examples/captions.json",
-    "test": "node --test"
+    "test": "node --test",
+    "mcp": "node ./bin/seekreel-mcp.js",
+    "templates": "node ./bin/seekreel.js templates"
   },
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nikhilpilania/seekreel.git"

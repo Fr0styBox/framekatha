@@ -24,6 +24,30 @@ import { frameCount, frameTime } from './time.js';
 import { segmentsToAss } from './captions.js';
 import { buildEncodeArgs, runFfmpeg } from './ffmpeg.js';
 
+/**
+ * Split `total` frames into `workers` contiguous [start, end) ranges.
+ * Contiguous ranges keep each page's seeks monotonic (scenes with
+ * caches/state warm up once) and make sharding across machines trivial:
+ * render range k anywhere, frames are named by absolute index.
+ * Determinism is preserved: frame N is still __seek(N/fps) regardless
+ * of which worker drew it.
+ */
+export function partitionRanges(total, workers) {
+  if (!Number.isInteger(total) || total < 1) throw new RangeError(`total must be a positive integer, got ${total}`);
+  if (!Number.isInteger(workers) || workers < 1) throw new RangeError(`workers must be a positive integer, got ${workers}`);
+  const n = Math.min(workers, total);
+  const base = Math.floor(total / n);
+  const extra = total % n;
+  const ranges = [];
+  let start = 0;
+  for (let i = 0; i < n; i += 1) {
+    const size = base + (i < extra ? 1 : 0);
+    ranges.push([start, start + size]);
+    start += size;
+  }
+  return ranges;
+}
+
 function toUrl(input) {
   if (/^(https?|file):\/\//.test(input)) return input;
   return pathToFileURL(path.resolve(input)).href;
@@ -51,8 +75,15 @@ function toUrl(input) {
  * @param {string} [opts.preset='medium']
  * @param {string} [opts.framesDir] keep frames here instead of a temp dir
  * @param {boolean} [opts.keepFrames=false]
+ * @param {number} [opts.workers=1] parallel pages rendering frame ranges;
+ *   determinism is unchanged (frame N is always __seek(N/fps))
+ * @param {[number,number]} [opts.frameRange] render only [start,end) frames
+ *   (sharding across machines; combine with framesDir + keepFrames)
  * @param {(info:{frame:number,total:number,t:number})=>void} [opts.onProgress]
  * @param {string} [opts.executablePath] Chromium path (default: PUPPETEER_EXECUTABLE_PATH or bundled)
+ * @param {number} [opts.protocolTimeoutMs=300000] Puppeteer protocol timeout;
+ *   generous by default because a busy/shared CPU can make a single
+ *   screenshot take far longer than Puppeteer's 180s default
  * @returns {Promise<{output:string, frames:number, framesDir:string|null}>}
  */
 export async function renderReel(opts) {
@@ -63,13 +94,23 @@ export async function renderReel(opts) {
     captions, captionOptions, audio = [], loudnorm = true,
     crf = 17, preset = 'medium',
     framesDir: givenFramesDir, keepFrames = false,
+    workers = 1, frameRange,
     onProgress, executablePath = process.env.PUPPETEER_EXECUTABLE_PATH,
+    protocolTimeoutMs = 300000,
   } = opts ?? {};
   if (!input) throw new TypeError('renderReel: input (scene HTML path or URL) is required');
   if (!output) throw new TypeError('renderReel: output (MP4 path) is required');
   const total = frameCount(duration, fps); // also validates duration/fps
   if (!(width > 0 && height > 0)) throw new RangeError(`width/height must be > 0, got ${width}x${height}`);
   if (!(scale > 0)) throw new RangeError(`scale must be > 0, got ${scale}`);
+  if (!Number.isInteger(workers) || workers < 1 || workers > 16) {
+    throw new RangeError(`workers must be an integer 1-16, got ${workers}`);
+  }
+  const [rangeStart, rangeEnd] = frameRange ?? [0, total];
+  if (!(Number.isInteger(rangeStart) && Number.isInteger(rangeEnd)
+    && rangeStart >= 0 && rangeEnd > rangeStart && rangeEnd <= total)) {
+    throw new RangeError(`frameRange must satisfy 0 <= start < end <= ${total}, got [${rangeStart},${rangeEnd})`);
+  }
 
   const { default: puppeteer } = await import('puppeteer');
   const framesDir = givenFramesDir
@@ -82,6 +123,7 @@ export async function renderReel(opts) {
   try {
     browser = await puppeteer.launch({
       headless: true,
+      protocolTimeout: protocolTimeoutMs,
       // Talk over a pipe instead of opening a local debugging port:
       // works in locked-down CI/sandbox environments too.
       pipe: true,
@@ -95,50 +137,83 @@ export async function renderReel(opts) {
         '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
       ],
     });
-    const page = await browser.newPage();
-    await page.setViewport({
-      width: Math.round(width / scale),
-      height: Math.round(height / scale),
-      deviceScaleFactor: scale,
-    });
-    page.on('pageerror', (err) => console.error(`[seekreel] scene error: ${err.message}`));
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') console.error(`[seekreel] scene console: ${msg.text()}`);
-    });
-    await page.goto(toUrl(input), { waitUntil: 'load', timeout: 60000 });
-
-    if (readyTimeoutMs > 0) {
-      await page.waitForFunction('window.__ready === true', { timeout: readyTimeoutMs })
-        .catch(() => {
-          throw new Error(
-            'scene never set window.__ready = true. Set it after assets load, '
-            + 'or pass readyTimeoutMs: 0 / --no-ready-wait if your scene is synchronous.',
-          );
+    let done = 0;
+    const renderRange = async ([start, end]) => {
+      const page = await browser.newPage();
+      try {
+        await page.setViewport({
+          width: Math.round(width / scale),
+          height: Math.round(height / scale),
+          deviceScaleFactor: scale,
         });
-    }
-    const seekName = seekFunction ?? await page.evaluate(
-      () => (typeof window.__seek === 'function' ? '__seek'
-        : typeof window.__render === 'function' ? '__render' : null),
-    );
-    if (!seekName) {
-      throw new Error('scene exposes no seek function: define window.__seek = (t) => { draw at time t }');
-    }
-
-    for (let frame = 0; frame < total; frame += 1) {
-      const t = frameTime(frame, fps);
-      // The scene must draw synchronously inside __seek (no rAF): the
-      // screenshot taken right after must show exactly time t.
-      await page.evaluate((name, tt) => window[name](tt), seekName, t);
-      await page.screenshot({
-        path: path.join(framesDir, `f_${String(frame).padStart(5, '0')}.jpg`),
-        type: 'jpeg',
-        quality: 94,
-      });
-      onProgress?.({ frame: frame + 1, total, t });
-    }
+        page.on('pageerror', (err) => console.error(`[seekreel] scene error: ${err.message}`));
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') console.error(`[seekreel] scene console: ${msg.text()}`);
+        });
+        await page.goto(toUrl(input), { waitUntil: 'load', timeout: 60000 });
+        if (readyTimeoutMs > 0) {
+          await page.waitForFunction('window.__ready === true', { timeout: readyTimeoutMs })
+            .catch(() => {
+              throw new Error(
+                'scene never set window.__ready = true. Set it after assets load, '
+                + 'or pass readyTimeoutMs: 0 / --no-ready-wait if your scene is synchronous.',
+              );
+            });
+        }
+        const seekName = seekFunction ?? await page.evaluate(
+          () => (typeof window.__seek === 'function' ? '__seek'
+            : typeof window.__render === 'function' ? '__render' : null),
+        );
+        if (!seekName) {
+          throw new Error('scene exposes no seek function: define window.__seek = (t) => { draw at time t }');
+        }
+        for (let frame = start; frame < end; frame += 1) {
+          const t = frameTime(frame, fps);
+          // The scene must draw synchronously inside __seek (no rAF): the
+          // screenshot taken right after must show exactly time t.
+          // Screenshot with retry: on a busy/shared CPU a capture can
+          // time out at the protocol level even though the scene is
+          // fine. Re-seek (idempotent — pure function of t) and retry;
+          // determinism makes this safe.
+          let lastErr;
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            try {
+              await page.evaluate((name, tt) => window[name](tt), seekName, t);
+              await page.screenshot({
+                path: path.join(framesDir, `f_${String(frame).padStart(5, '0')}.jpg`),
+                type: 'jpeg',
+                quality: 94,
+              });
+              lastErr = null;
+              break;
+            } catch (err) {
+              lastErr = err;
+              if (attempt < 2) await new Promise((r) => { setTimeout(r, 2000 * (attempt + 1)); });
+            }
+          }
+          if (lastErr) throw lastErr;
+          done += 1;
+          onProgress?.({ frame: done, total: rangeEnd - rangeStart, t });
+        }
+      } finally {
+        await page.close().catch(() => {});
+      }
+    };
+    // Ranges are relative to the requested frameRange; frame files keep
+    // absolute indices so shards from several machines merge by name.
+    const ranges = partitionRanges(rangeEnd - rangeStart, workers)
+      .map(([a, b]) => [a + rangeStart, b + rangeStart]);
+    await Promise.all(ranges.map(renderRange));
     await browser.close();
     browser = undefined;
 
+    if (rangeStart !== 0 || rangeEnd !== total) {
+      // Shard render: frames only, caller merges + encodes.
+      return {
+        output: null, frames: rangeEnd - rangeStart,
+        frameRange: [rangeStart, rangeEnd], framesDir,
+      };
+    }
     let captionsPath;
     if (captions?.length) {
       captionsPath = path.join(framesDir, 'captions.ass');
@@ -154,7 +229,7 @@ export async function renderReel(opts) {
     return { output: path.resolve(output), frames: total, framesDir: keepFrames || givenFramesDir ? framesDir : null };
   } finally {
     await browser?.close().catch(() => {});
-    if (!keepFrames && !givenFramesDir) {
+    if (!keepFrames && !givenFramesDir && rangeStart === 0 && rangeEnd === total) {
       await rm(framesDir, { recursive: true, force: true }).catch(() => {});
     }
   }

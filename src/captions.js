@@ -33,6 +33,42 @@ const DEFAULTS = {
   highlight: true,
 };
 
+const DEVANAGARI = /[\u0900-\u097F]/;
+const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+
+/** Grapheme clusters, so Devanagari conjuncts/matras count as one unit. */
+export function graphemes(text) {
+  const str = String(text);
+  if (segmenter) return [...segmenter.segment(str)].map((g) => g.segment);
+  return [...str];
+}
+
+/**
+ * Rough display width of a word, in Latin-character units. Devanagari
+ * graphemes render wider than Latin letters and carry vowel signs that
+ * must not be counted as separate characters; using raw .length would
+ * both mis-time Hinglish words and overflow caption lines.
+ */
+export function displayWidth(text) {
+  let width = 0;
+  for (const g of graphemes(text)) {
+    if (DEVANAGARI.test(g)) width += 1.15;
+    else if (/[\u0300-\u036F\u200C\u200D]/.test(g)) width += 0; // combining / ZWNJ / ZWJ
+    else if (/[A-Z0-9]/.test(g)) width += 0.72;
+    else width += 0.55;
+  }
+  return width;
+}
+
+/** True if any segment text contains Devanagari script. */
+export function hasDevanagari(segments) {
+  return (Array.isArray(segments) ? segments : []).some((seg) => DEVANAGARI.test(
+    seg?.text ?? (seg?.words ?? []).map((w) => w.word ?? w.text ?? '').join(' '),
+  ));
+}
+
 function escapeAssText(text) {
   return String(text).replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}')
     .replace(/\r?\n/g, '\\N');
@@ -86,7 +122,7 @@ export function segmentWords(segment) {
   if (words.length === 0) throw new TypeError('caption segment has neither text nor words');
   // Distribute segment duration across words, weighted by length (+1 so
   // short words like "a" still get a visible slice).
-  const weights = words.map((w) => w.length + 1);
+  const weights = words.map((w) => displayWidth(w) + 0.55);
   const total = weights.reduce((a, b) => a + b, 0);
   let cursor = start;
   return words.map((word, i) => {
@@ -98,12 +134,18 @@ export function segmentWords(segment) {
 }
 
 /** Split a word list into phrases of at most `maxWords`, avoiding a 1-word orphan tail. */
-export function chunkPhrases(words, maxWords = DEFAULTS.maxWordsPerPhrase) {
+export function chunkPhrases(words, maxWords = DEFAULTS.maxWordsPerPhrase, maxWidth = 16) {
   if (!(maxWords >= 1)) throw new RangeError(`maxWordsPerPhrase must be >= 1, got ${maxWords}`);
   const phrases = [];
   let i = 0;
   while (i < words.length) {
     let n = Math.min(maxWords, words.length - i);
+    // Shrink the phrase if it would overflow the caption line
+    // (long Devanagari words hit this sooner than Latin ones).
+    while (n > 1
+      && words.slice(i, i + n).reduce((sum, w) => sum + displayWidth(w.word) + 0.55, 0) > maxWidth) {
+      n -= 1;
+    }
     // e.g. 4 words with max 3 -> 2+2 instead of 3+1.
     if (words.length - i - n === 1 && n > 1) n -= 1;
     phrases.push(words.slice(i, i + n));
@@ -124,6 +166,13 @@ export function segmentsToAss(segments, options = {}) {
   if (options.fontSize === undefined) o.fontSize = Math.round(DEFAULTS.fontSize * (o.width / 1080));
   if (options.marginV === undefined) o.marginV = Math.round(DEFAULTS.marginV * (o.height / 1920));
   if (options.outline === undefined) o.outline = Math.max(1, Math.round(DEFAULTS.outline * (o.width / 1080)));
+  // Hinglish captions need a Devanagari-capable font or ffmpeg renders
+  // tofu boxes. ASS names one font; Noto Sans Devanagari also covers
+  // Latin, so it is the safe default when Devanagari is present. The
+  // font must be installed on the render machine (see README).
+  if (options.fontName === undefined && hasDevanagari(segments)) {
+    o.fontName = 'Noto Sans Devanagari';
+  }
   if (!Array.isArray(segments) || segments.length === 0) {
     throw new TypeError('segments must be a non-empty array');
   }
