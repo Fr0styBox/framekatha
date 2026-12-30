@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * seekreel MCP server (stdio).
+ * framekatha MCP server (stdio).
  *
  * Exposes the reel studio to AI agents (Claude Code, Claude Desktop,
  * any MCP client) as tools: render_scene, make_captions, mux_audio,
  * qc_video, list_templates. An agent can go script -> scene -> render
  * -> QC without a human touching ffmpeg.
  *
- * Run:  npx seekreel-mcp        (or: seekreel mcp)
+ * Run:  npx framekatha-mcp        (or: framekatha mcp)
  * The server speaks MCP over stdio; logs go to stderr only.
  */
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
@@ -21,7 +21,7 @@ import { muxAudio } from './mux.js';
 import { qcVideo } from './qc.js';
 import { listTemplates, getTemplate } from './templates.js';
 
-export const SERVER_INFO = { name: 'seekreel', version: '0.2.0' };
+export const SERVER_INFO = { name: 'framekatha', version: '0.2.0' };
 
 const segmentSchema = z.object({
   start: z.number().min(0),
@@ -46,7 +46,7 @@ function result(data) {
 
 function failure(err) {
   return {
-    content: [{ type: 'text', text: `seekreel error: ${err.message}` }],
+    content: [{ type: 'text', text: `framekatha error: ${err.message}` }],
     isError: true,
   };
 }
@@ -234,5 +234,5 @@ export async function startMcpServer() {
   const server = createMcpServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`seekreel MCP server ${SERVER_INFO.version} listening on stdio`);
+  console.error(`framekatha MCP server ${SERVER_INFO.version} listening on stdio`);
 }

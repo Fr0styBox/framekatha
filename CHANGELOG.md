@@ -2,20 +2,26 @@
 
 ## 0.2.0 — agent-native reel studio
 
-- **MCP server** (`seekreel-mcp`, also `seekreel mcp`): `render_scene`,
+- **Renamed before first release**: this project was developed under the
+  working name "seekreel" and renamed to **framekatha** (frame + katha,
+  कथा, "story") before publishing, to avoid a name collision with the
+  existing github.com/highnet/seekreel project. No version was ever
+  published under the old name.
+
+- **MCP server** (`framekatha-mcp`, also `framekatha mcp`): `render_scene`,
   `make_captions`, `mux_audio`, `qc_video`, `list_templates` over stdio,
   built on the official `@modelcontextprotocol/sdk`. Covered by an
   automated JSON-RPC handshake + tools test.
-- **Agent skill** (`skills/seekreel/`): end-to-end reel workflow for AI
+- **Agent skill** (`skills/framekatha/`): end-to-end reel workflow for AI
   agents, with scene-contract and caption-format references.
 - **Templates**: explainer (Hinglish captions), kinetic typography, and
   stats — original, procedural, zero external assets, each with
-  `captions.json`. `seekreel templates` lists them; MCP `render_scene`
+  `captions.json`. `framekatha templates` lists them; MCP `render_scene`
   accepts a template id.
 - **Hinglish captions**: grapheme-aware word timing and phrase width for
   Devanagari + Latin mixed text; Devanagari font auto-selected
   (`--font` to override).
-- **QC**: `seekreel qc` / `qcVideo()` checks vertical aspect, resolution,
+- **QC**: `framekatha qc` / `qcVideo()` checks vertical aspect, resolution,
   fps, duration, codec, pixel format, audio and LUFS loudness.
 - **Audio mux**: `muxAudio()` swaps voice/music without re-encoding picture.
 - **Parallel rendering**: `--workers N` / `workers` renders frame ranges

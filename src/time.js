@@ -1,7 +1,7 @@
 /**
  * Frame timing helpers.
  *
- * The whole point of seekreel: frame N is always rendered at exactly
+ * The whole point of framekatha: frame N is always rendered at exactly
  * t = N / fps, no matter how long the machine takes to draw it.
  * There is no wall clock anywhere in the render loop.
  */

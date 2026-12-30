@@ -6,6 +6,6 @@ labels: enhancement
 
 **What are you trying to make?**
 
-**What does seekreel do today, and where does it fall short?**
+**What does framekatha do today, and where does it fall short?**
 
 **Proposed flag/API (if you have one in mind)**

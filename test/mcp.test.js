@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Minimal MCP-over-stdio client for tests: real JSON-RPC, no SDK. */
 function mcpClient() {
-  const proc = spawn(process.execPath, [path.join(root, 'bin/seekreel-mcp.js')], {
+  const proc = spawn(process.execPath, [path.join(root, 'bin/framekatha-mcp.js')], {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let buffer = '';
@@ -48,9 +48,9 @@ test('MCP server: handshake, tools/list, tools/call qc_video + make_captions + l
     const init = await request('initialize', {
       protocolVersion: '2024-11-05',
       capabilities: {},
-      clientInfo: { name: 'seekreel-test', version: '0.0.1' },
+      clientInfo: { name: 'framekatha-test', version: '0.0.1' },
     });
-    assert.equal(init.result.serverInfo.name, 'seekreel');
+    assert.equal(init.result.serverInfo.name, 'framekatha');
     assert.ok(init.result.capabilities.tools);
     notify('notifications/initialized');
 

@@ -2,6 +2,6 @@
 import { main } from '../src/cli.js';
 
 main().catch((err) => {
-  console.error(`seekreel: ${err.message}`);
+  console.error(`framekatha: ${err.message}`);
   process.exit(1);
 });

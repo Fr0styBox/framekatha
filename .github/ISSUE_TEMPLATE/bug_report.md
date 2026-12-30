@@ -11,11 +11,11 @@ labels: bug
 **Command you ran**
 
 ```
-seekreel ...
+framekatha ...
 ```
 
 **Environment**
-- seekreel version:
+- framekatha version:
 - Node version:
 - ffmpeg version:
 - OS:

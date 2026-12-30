@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>seekreel demo scene</title>
+<title>framekatha demo scene</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; }
   #title {
@@ -30,7 +30,7 @@ import * as THREE from 'three';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(1); // seekreel controls output size via viewport/scale
+renderer.setPixelRatio(1); // framekatha controls output size via viewport/scale
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();

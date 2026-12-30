@@ -1,12 +1,12 @@
-# Contributing to seekreel
+# Contributing to framekatha
 
 Thanks for helping make deterministic WebGL video boring and reliable.
 
 ## Setup
 
 ```bash
-git clone https://github.com/nikhilpilania/seekreel.git
-cd seekreel
+git clone https://github.com/nikhilpilania/framekatha.git
+cd framekatha
 npm install        # puppeteer + three (for the demo)
 npm test           # node:test suite, no browser or ffmpeg needed
 npm run demo       # renders examples/demo.mp4 (needs ffmpeg on PATH)

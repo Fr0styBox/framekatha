@@ -8,7 +8,7 @@
  *
  * (`window.__render` is accepted as an alias for __seek.)
  *
- * seekreel then, for every frame N, calls __seek(N / fps) and takes a
+ * framekatha then, for every frame N, calls __seek(N / fps) and takes a
  * screenshot. Because the scene is a pure function of t, a slow frame
  * just makes the render take longer — it can never make the video
  * jitter, drop frames, or drift out of sync with the voiceover, which
@@ -115,7 +115,7 @@ export async function renderReel(opts) {
   const { default: puppeteer } = await import('puppeteer');
   const framesDir = givenFramesDir
     ? path.resolve(givenFramesDir)
-    : await mkdtemp(path.join(tmpdir(), 'seekreel-frames-'));
+    : await mkdtemp(path.join(tmpdir(), 'framekatha-frames-'));
   await mkdir(framesDir, { recursive: true });
   await mkdir(path.dirname(path.resolve(output)), { recursive: true });
 
@@ -146,9 +146,9 @@ export async function renderReel(opts) {
           height: Math.round(height / scale),
           deviceScaleFactor: scale,
         });
-        page.on('pageerror', (err) => console.error(`[seekreel] scene error: ${err.message}`));
+        page.on('pageerror', (err) => console.error(`[framekatha] scene error: ${err.message}`));
         page.on('console', (msg) => {
-          if (msg.type() === 'error') console.error(`[seekreel] scene console: ${msg.text()}`);
+          if (msg.type() === 'error') console.error(`[framekatha] scene console: ${msg.text()}`);
         });
         await page.goto(toUrl(input), { waitUntil: 'load', timeout: 60000 });
         if (readyTimeoutMs > 0) {

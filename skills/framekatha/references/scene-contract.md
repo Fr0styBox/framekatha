@@ -1,6 +1,6 @@
 # Scene contract reference
 
-A seekreel scene is any HTML page that honours:
+A framekatha scene is any HTML page that honours:
 
 ```js
 window.__ready = true;            // set once assets are loaded
@@ -8,7 +8,7 @@ window.__seek = (t) => { ... };   // draw exactly time t (seconds), synchronousl
 // window.__render is accepted as an alias for __seek.
 ```
 
-seekreel loads the page in headless Chromium (software WebGL/SwiftShader,
+framekatha loads the page in headless Chromium (software WebGL/SwiftShader,
 so rasterisation is identical with or without a GPU), waits for
 `__ready`, then for each frame `N` calls `__seek(N / fps)` and
 screenshots. Frames are JPEGs named by absolute index (`f_00042.jpg`),
@@ -69,7 +69,7 @@ templates (`examples/templates/`) are canvas scenes — read them.
 import * as THREE from 'three';
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(1); // seekreel controls size via viewport + --scale
+renderer.setPixelRatio(1); // framekatha controls size via viewport + --scale
 window.__seek = (t) => {
   hero.rotation.y = t * 0.8;
   camera.position.x = Math.sin(t * 0.35) * 1.6;
@@ -80,7 +80,7 @@ window.__ready = true;
 ```
 
 Use `--scale 1.5` with a 720×1280 viewport for supersampled 1080×1920.
-Local ES modules/assets work: seekreel launches Chromium with
+Local ES modules/assets work: framekatha launches Chromium with
 `--allow-file-access-from-files`.
 
 ## Layout safe zones (1080×1920)

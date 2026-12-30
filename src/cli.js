@@ -1,9 +1,9 @@
 /**
- * seekreel CLI.
+ * framekatha CLI.
  *
- *   seekreel scene.html -o reel.mp4 --duration 40 --captions segments.json \
+ *   framekatha scene.html -o reel.mp4 --duration 40 --captions segments.json \
  *     --audio voice.wav --music bed.wav --music-volume 0.35
- *   seekreel captions segments.json -o captions.ass [--format srt]
+ *   framekatha captions segments.json -o captions.ass [--format srt]
  *
  * `parseArgs` is pure and unit-tested; `main` does the I/O.
  */
@@ -11,14 +11,14 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { renderReel } from './render.js';
 import { segmentsToAss, segmentsToSrt } from './captions.js';
 
-export const HELP = `seekreel — deterministic Three.js/WebGL/canvas scenes -> vertical MP4
+export const HELP = `framekatha — deterministic Three.js/WebGL/canvas scenes -> vertical MP4
 
 Usage:
-  seekreel <scene.html|url> -o <out.mp4> --duration <seconds> [options]
-  seekreel captions <segments.json> -o <out.ass|out.srt> [options]
-  seekreel qc <video.mp4> [--duration <sec>]   check a render against reel specs
-  seekreel templates                           list bundled starter templates
-  seekreel mcp                                 run the MCP server (stdio) for AI agents
+  framekatha <scene.html|url> -o <out.mp4> --duration <seconds> [options]
+  framekatha captions <segments.json> -o <out.ass|out.srt> [options]
+  framekatha qc <video.mp4> [--duration <sec>]   check a render against reel specs
+  framekatha templates                           list bundled starter templates
+  framekatha mcp                                 run the MCP server (stdio) for AI agents
 
 Your scene must expose:
   window.__ready = true        once assets are loaded
@@ -136,7 +136,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   if (opts.positional[0] === 'qc') {
     const [, input] = opts.positional;
-    if (!input) throw new Error('usage: seekreel qc <video.mp4> [--duration <sec>]');
+    if (!input) throw new Error('usage: framekatha qc <video.mp4> [--duration <sec>]');
     const { qcVideo } = await import('./qc.js');
     const report = await qcVideo(input, {
       ...(opts.duration ? { duration: opts.duration } : {}),
@@ -152,7 +152,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   if (opts.positional[0] === 'captions') {
     const [, input] = opts.positional;
-    if (!input || !opts.out) throw new Error('usage: seekreel captions <segments.json> -o <out.ass|out.srt>');
+    if (!input || !opts.out) throw new Error('usage: framekatha captions <segments.json> -o <out.ass|out.srt>');
     const format = opts.format ?? (opts.out.endsWith('.srt') ? 'srt' : 'ass');
     if (!['ass', 'srt'].includes(format)) throw new Error(`--format must be ass or srt, got "${format}"`);
     const segments = await readSegments(input);

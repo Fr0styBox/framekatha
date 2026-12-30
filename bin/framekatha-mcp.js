@@ -8,6 +8,6 @@ process.stdout.on('error', (err) => {
 });
 
 startMcpServer().catch((err) => {
-  console.error(`seekreel-mcp: ${err.message}`);
+  console.error(`framekatha-mcp: ${err.message}`);
   process.exit(1);
 });

@@ -1,16 +1,16 @@
 ---
-name: seekreel
-description: Produce vertical reels (Reels/Shorts/TikTok) end-to-end with seekreel — script, segment timings, a deterministic __seek(t) scene (Three.js/WebGL/canvas), word-highlighted Hinglish/English captions, render, and QC. Use when asked to make/render a reel, short, explainer video, kinetic typography video, or to turn a web scene into MP4 without jitter.
+name: framekatha
+description: Produce vertical reels (Reels/Shorts/TikTok) end-to-end with framekatha — script, segment timings, a deterministic __seek(t) scene (Three.js/WebGL/canvas), word-highlighted Hinglish/English captions, render, and QC. Use when asked to make/render a reel, short, explainer video, kinetic typography video, or to turn a web scene into MP4 without jitter.
 ---
 
-# seekreel — agent-native reel production
+# framekatha — agent-native reel production
 
-seekreel renders a web scene to vertical MP4 **frame by frame**: the scene
+framekatha renders a web scene to vertical MP4 **frame by frame**: the scene
 exposes `window.__seek(t)` and draws itself at exactly time `t`; headless
 Chromium screenshots frame `N` at `t = N/fps`; ffmpeg encodes with captions,
 voice and music. Prefer the **MCP tools** when available (`render_scene`,
 `make_captions`, `mux_audio`, `qc_video`, `list_templates`); otherwise use
-the CLI (`npx seekreel …`) or library API.
+the CLI (`npx framekatha …`) or library API.
 
 ## Why seek, never record
 
@@ -42,7 +42,7 @@ Produce caption segments as JSON — one object per spoken phrase:
 ```
 
 From TTS/Whisper, keep per-word timings when you have them
-(`words: [{word, start, end}]`); otherwise seekreel distributes word
+(`words: [{word, start, end}]`); otherwise framekatha distributes word
 timings weighted by display width (grapheme-aware, so Devanagari words
 time correctly). Keep segments ≤ ~7 words; captions chunk into phrases
 of ≤3 words with the active word highlighted.
@@ -50,7 +50,7 @@ of ≤3 words with the active word highlighted.
 **Hinglish rules:** write Hindi words in Devanagari when the audience
 reads it (mixed script captions outperform pure Roman for retention in
 Indian short-form), keep technical terms in Latin (`pressure`, `steam`,
-`180 degree`), and never transliterate numbers. seekreel auto-selects a
+`180 degree`), and never transliterate numbers. framekatha auto-selects a
 Devanagari font; the render machine needs one installed
 (e.g. `fonts-noto-core` / Noto Sans Devanagari) or captions render as
 tofu boxes — check with `fc-list | grep -i devanagari` before rendering.
@@ -89,7 +89,7 @@ MCP: `render_scene { scene, output, duration, captions, voice, music, workers }`
 CLI equivalent:
 
 ```bash
-npx seekreel scene.html -o reel.mp4 --duration 40 \
+npx framekatha scene.html -o reel.mp4 --duration 40 \
   --width 1080 --height 1920 --fps 30 --scale 1.5 --workers 4 \
   --captions segments.json --audio voice.wav --music bed.wav --music-volume 0.35
 ```
@@ -102,7 +102,7 @@ Voice first, music low (0.3–0.4); loudnorm to −14 LUFS is on by default.
 
 ### 5. QC before you call it done
 
-Always run `qc_video` (or `seekreel qc reel.mp4 --duration 40`) and report
+Always run `qc_video` (or `framekatha qc reel.mp4 --duration 40`) and report
 the checks: vertical aspect, resolution, fps, duration, codec, loudness.
 Also extract 2–3 poster frames (`ffmpeg -ss <t> -i reel.mp4 -frames:v 1
 poster.png`) and actually look at them: captions readable, no tofu boxes,

@@ -1,8 +1,8 @@
 {
   "author": "Nikhil Pilania",
   "bin": {
-    "seekreel": "./bin/seekreel.js",
-    "seekreel-mcp": "./bin/seekreel-mcp.js"
+    "framekatha": "./bin/framekatha.js",
+    "framekatha-mcp": "./bin/framekatha-mcp.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -57,21 +57,21 @@
   ],
   "license": "MIT",
   "main": "./src/index.js",
-  "name": "seekreel",
+  "name": "framekatha",
   "scripts": {
-    "demo": "node ./bin/seekreel.js examples/demo.html -o examples/demo.mp4 --width 540 --height 960 --fps 30 --duration 6 --captions examples/captions.json",
+    "demo": "node ./bin/framekatha.js examples/demo.html -o examples/demo.mp4 --width 540 --height 960 --fps 30 --duration 6 --captions examples/captions.json",
     "test": "node --test",
-    "mcp": "node ./bin/seekreel-mcp.js",
-    "templates": "node ./bin/seekreel.js templates"
+    "mcp": "node ./bin/framekatha-mcp.js",
+    "templates": "node ./bin/framekatha.js templates"
   },
   "type": "module",
   "version": "0.2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nikhilpilania/seekreel.git"
+    "url": "git+https://github.com/nikhilpilania/framekatha.git"
   },
-  "homepage": "https://github.com/nikhilpilania/seekreel#readme",
+  "homepage": "https://github.com/nikhilpilania/framekatha#readme",
   "bugs": {
-    "url": "https://github.com/nikhilpilania/seekreel/issues"
+    "url": "https://github.com/nikhilpilania/framekatha/issues"
   }
 }

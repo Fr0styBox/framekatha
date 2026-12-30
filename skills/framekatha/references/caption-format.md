@@ -28,7 +28,7 @@ Segments are plain JSON — the shape a TTS or Whisper timing pass emits:
 - Hindi in Devanagari, technical terms/numbers in Latin:
   `"180 degree पर hull फटता है"` — not `"ek sau assi degree par…"`.
 - Keep each segment one breath (≤ ~7 words, ≤ ~2.5s).
-- If any segment contains Devanagari, seekreel selects
+- If any segment contains Devanagari, framekatha selects
   **Noto Sans Devanagari** automatically (it also covers Latin). The
   font must exist on the render machine: Debian/Ubuntu
   `sudo apt install fonts-noto-core`, macOS ships Devanagari fonts,
@@ -41,9 +41,9 @@ Segments are plain JSON — the shape a TTS or Whisper timing pass emits:
 ## Generating without rendering
 
 ```bash
-seekreel captions segments.json -o captions.ass
-seekreel captions segments.json -o captions.srt
+framekatha captions segments.json -o captions.ass
+framekatha captions segments.json -o captions.srt
 ```
 
 Or MCP `make_captions`. The caption module is dependency-free and
-importable alone: `import { segmentsToAss } from 'seekreel/captions'`.
+importable alone: `import { segmentsToAss } from 'framekatha/captions'`.
